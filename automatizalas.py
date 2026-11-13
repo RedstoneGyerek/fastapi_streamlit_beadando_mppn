@@ -18,30 +18,30 @@ API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000").strip().rstrip("/")
 SNAPSHOT = Path(__file__).with_name("snapshot.json")
 logger = logging.getLogger(__name__)
 
-async def fetch_books(client: httpx.AsyncClient, min_year: int) -> list[dict]:
-    response = await client.get("/books", params={"min_year": min_year, "limit": 100})
+async def fetch_ugyfelek(client: httpx.AsyncClient, szul: int) -> list[dict]:
+    response = await client.get("/ugyfelek", params={"szul": szul, "limit": 100})
     response.raise_for_status()
     rows = response.json()
     if not isinstance(rows, list) or any(
-        not isinstance(row, dict) or not {"id", "title", "author", "year"} <= row.keys()
+        not isinstance(row, dict) or not {"id", "name", "email", "szul"} <= row.keys()
         for row in rows
     ):
-        raise ValueError("A backend nem a várt könyvlistát küldte.")
+        raise ValueError("A backend nem a várt ügyfél listát küldte.")
     return rows
 
 async def collect_data() -> dict:
     # Egy kliens az adott futás feladataihoz, új kliens a következő asyncio.run hívásban.
     # Így nem próbálunk egy korábban bezárt eseményhurokhoz tartozó klienst újrahasználni.
-    async with httpx.AsyncClient(base_url=API_URL, timeout=5.0) as client:
+    async with httpx.AsyncClient(base_url=API_URL, timeout=5) as client:
         # A gather együtt várja meg a feladatokat; a kérések I/O-várakozása átfedhet.
         # Ez nem teszi a CPU-igényes Python-számítást automatikusan párhuzamossá.
         results = await asyncio.gather(
-            fetch_books(client, 1900), fetch_books(client, 2020), return_exceptions=True,
+            fetch_ugyfelek(client, 1900), fetch_ugyfelek(client, 1960), return_exceptions=True,
         )
         # return_exceptions=True: a hibák is eredményelemek lesznek, minden feladat lefut.
         # A közös kliens így csak a feladatok befejezése után záródik le.
 
-    for label, result in zip(("books", "recent"), results):
+    for label, result in zip(("ugyfelek", "recent"), results):
         if isinstance(result, Exception):
             logger.error("Sikertelen részlekérés: %s (%s)", label, type(result).__name__)
             raise result
@@ -49,7 +49,7 @@ async def collect_data() -> dict:
     # Az eredmények az átadott feladatok sorrendjében állnak, nem érkezési sorrendben.
     return {
         "updated_at": datetime.now(timezone.utc).isoformat(),
-        "books": results[0],
+        "ugyfelek": results[0],
         "recent": results[1],
     }
 
@@ -72,7 +72,7 @@ def refresh(output: Path = SNAPSHOT) -> bool:
         # Hibás HTTP-válasz esetén a korábbi jó mentés változatlan marad.
         logger.exception("Az adatfrissítés nem sikerült; a korábbi mentést nem cseréltük le.")
         return False
-    logger.info("Mentve: %s; betöltött könyvek: %s", output.name, len(data["books"]))
+    logger.info("Mentve: %s; betöltött ügyfelek: %s", output.name, len(data["ugyfelek"]))
     return True
 
 def make_scheduler(output: Path = SNAPSHOT, seconds: int = 60):
