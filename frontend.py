@@ -14,8 +14,7 @@ SNAPSHOT = Path(__file__).with_name("snapshot.json")
 def get_client(base_url: str) -> httpx.Client:
     return httpx.Client(base_url=base_url, timeout=5.0)
 
-st.title("Ügyfelek")
-st.write("Felület -> API -> feldolgozás -> adatbázis")
+st.title("Ügyfelek AB")
 
 st.session_state.setdefault("created_count", 0)
 
