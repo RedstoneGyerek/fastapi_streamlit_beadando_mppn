@@ -54,8 +54,8 @@ def get_session():
     with Session(engine) as session:
         yield session
 
-def find_ugyfelek(session: Session, keresztnev: str, szul: int, limit: int) -> list[Ugyfel]:
-    statement = select(Ugyfel).where((Ugyfel.keresztnev is not None & Ugyfel.name.lower().startswith(keresztnev)) & (Ugyfel.szul is not None & Ugyfel.szul == szul)).order_by(Ugyfel.id).limit(limit)
+def find_ugyfelek(session: Session, ker_keresztnev: str, min_szul: int, limit: int) -> list[Ugyfel]:
+    statement = select(Ugyfel).where((Ugyfel.keresztnev is not None and Ugyfel.keresztnev.startswith(ker_keresztnev)) & (Ugyfel.szul is not None and Ugyfel.szul >= min_szul)).order_by(Ugyfel.id).limit(limit)
     return list(session.scalars(statement))
 
 def save_ugyfel(session: Session, payload: UgyfelCreate) -> Ugyfel:
