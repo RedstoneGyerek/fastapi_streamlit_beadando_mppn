@@ -1,7 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -25,6 +25,10 @@ class UgyfelCreate(BaseModel):
     keresztnev: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=1, max_length=100)
     szul: int = Field(gt=1930, lt=time.localtime().tm_year-18)
+
+class UgyfelDelete(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    id: int = Field(gt=0)
 
 class UgyfelOut(UgyfelCreate):
     model_config = ConfigDict(from_attributes=True)
@@ -76,11 +80,39 @@ def get_ugyfelek(
     limit: int = Query(default=100, ge=1, le=100),
     session: Session = Depends(get_session),
 ):
-    return find_ugyfelek(session, keresztnev, szul, limit)
+    try:
+        asd = find_ugyfelek(session, keresztnev, szul, limit)
+    except Exception as error:
+        if asd is None or asd == []:
+            raise HTTPException(status_code=404, detail="Ügyfél nem található")
+        raise HTTPException(status_code=500, detail=str(error))
+    finally:
+        return asd
 
 @app.post("/ugyfelek", response_model=UgyfelOut, status_code=201)
 def create_ugyfel(payload: UgyfelCreate, session: Session = Depends(get_session)):
     return save_ugyfel(session, payload)
+
+@app.put("/ugyfelek/{id}", response_model=UgyfelOut)
+def update_ugyfel(id: int, payload: UgyfelCreate, session: Session = Depends(get_session)):
+    with session.begin():
+        ugyfel = session.get(Ugyfel, id)
+        if not ugyfel:
+            raise HTTPException(status_code=404, detail="Ügyfél nem található")
+        for key, value in payload.model_dump().items():
+            setattr(ugyfel, key, value)
+
+    session.refresh(ugyfel)
+    return ugyfel
+
+@app.delete("/ugyfelek/{id}", response_model=UgyfelOut, status_code=201)
+def delete_ugyfel(id: int, session: Session = Depends(get_session)):
+    ugyfel = session.get(Ugyfel, id)
+    if not ugyfel:
+        raise HTTPException(status_code=404, detail="Ügyfél nem található")
+    with session.begin():
+        session.delete(ugyfel)
+    return ugyfel
 
 if __name__ == "__main__":
     import uvicorn
