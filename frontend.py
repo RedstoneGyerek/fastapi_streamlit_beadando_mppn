@@ -72,7 +72,7 @@ st.subheader("Új ügyfél hozzáadása")
 with st.form("new_ugyfel"):
     name = st.text_input("Név", key="name")
     email = st.text_input("Email", key="email")
-    szul = st.number_input("Születési év", min_value=1930, max_value=time.localtime().tm_year-18, value=time.localtime().tm_year, step=1, key="szul")
+    szul = st.number_input("Születési év", min_value=1930, max_value=time.localtime().tm_year-18, step=1, key="szul")
     submitted = st.form_submit_button("Létrehozás")
 
 if submitted:
@@ -92,7 +92,7 @@ if submitted:
             st.rerun()
 
 st.write("Mentések ebben a munkamenetben:", st.session_state["created_count"])
-min_szul = st.selectbox("Legkorábbi születési év", [1900, 2000, 2010, 2020], key="szul")
+min_szul = st.number_input("Legkorábbi születési év", key="szul")
 limit = st.selectbox("Betöltési korlát", [10, 25, 50, 100], index=3, key="limit")
 keresett_keresztnev = st.text_input("Keresett keresztnév", key="keresztnev")
 if st.button("Lista frissítése", key="refresh"):
