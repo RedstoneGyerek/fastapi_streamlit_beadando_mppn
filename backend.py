@@ -30,7 +30,6 @@ class UgyfelOut(UgyfelCreate):
 
 DB_PATH = Path(__file__).with_name("ugyfelek.db")
 DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite+pysqlite:///{DB_PATH}")
-# Az engine közös, a Session viszont kérésenként külön példány.
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
 @asynccontextmanager
