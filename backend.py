@@ -1,9 +1,3 @@
-# 8. hét – órai változat
-
-# Közös backend mindkét változathoz; PyCharmban közvetlenül futtatható.
-# A 6. heti GET /books és POST /books végpontok, most SQLite-tárolással.
-# A felület nem nyit adatbázis-kapcsolatot: felület -> API -> feldolgozás -> SQLite.
-
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
