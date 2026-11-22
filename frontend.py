@@ -37,7 +37,7 @@ def load_ugyfelek(base_url: str, keresztnev: str, limit: int) -> list[dict]:
     response.raise_for_status()
     rows = response.json()
     if not isinstance(rows, list) or any(
-        not isinstance(row, dict) or not {"id", "name", "email", "szul"} <= row.keys()
+        not isinstance(row, dict) or not {"id", "vezeteknev", "keresztnev", "email", "szul"} <= row.keys()
         for row in rows
     ):
         raise ValueError("A backend nem a várt ügyfél listát küldte.")
@@ -70,18 +70,22 @@ if st.button("Kapcsolat ellenőrzése", key="health"):
 
 st.subheader("Új ügyfél hozzáadása")
 with st.form("new_ugyfel"):
-    name = st.text_input("Név", key="name")
+    vezeteknev = st.text_input("Vezetéknév", key="vezeteknev")
+    keresztnev = st.text_input("Keresztnév", key="keresztnev")
     email = st.text_input("Email", key="email")
     szul = st.number_input("Születési év", min_value=1930, max_value=time.localtime().tm_year-18, step=1, key="szul")
     submitted = st.form_submit_button("Létrehozás")
 
 if submitted:
-    if not name.strip() or not email.strip():
-        st.warning("A nevet és az emailt is add meg!")
+    if not vezeteknev.strip() or not keresztnev.strip() or not email.strip():
+        st.warning("A vezetéknév, keresztnév és az emailt is add meg!")
     else:
         try:
             saved = create_ugyfel(API_URL, {
-                "name": name.strip(), "email": email.strip(), "szul": szul
+                "vezeteknev": vezeteknev.strip(),
+                "keresztnev": keresztnev.strip(),
+                "email": email.strip(),
+                "szul": szul
             })
         except (requests.RequestException, ValueError) as error:
             st.error(error_message(error))
@@ -92,15 +96,15 @@ if submitted:
             st.rerun()
 
 st.write("Mentések ebben a munkamenetben:", st.session_state["created_count"])
-min_szul = st.number_input("Legkorábbi születési év", key="szul")
+min_szul = st.number_input("Legkorábbi születési év", key="min_szul", step=1, min_value=1930, max_value=time.localtime().tm_year-18)
 limit = st.selectbox("Betöltési korlát", [10, 25, 50, 100], index=3, key="limit")
-keresett_keresztnev = st.text_input("Keresett keresztnév", key="keresztnev")
+keresett_keresztnev = st.text_input("Keresett keresztnév", key="ker_keresztnev")
 if st.button("Lista frissítése", key="refresh"):
     st.cache_data.clear()
 
 try:
     with st.spinner("Adatok betöltése..."):
-        ugyfelek = load_ugyfelek(API_URL, keresett_keresztnev, min_szul, limit)
+        ugyfelek = load_ugyfelek(API_URL, keresett_keresztnev, limit)
 except (requests.RequestException, ValueError) as error:
     st.error(error_message(error))
     st.stop()
@@ -111,10 +115,10 @@ if not ugyfelek:
 else:
     frame = pd.DataFrame(ugyfelek)
     st.dataframe(frame, hide_index=True)
-    st.metric("Ügyfelek", frame["name"].nunique())
+    st.metric("Ügyfelek", frame["keresztnev"].nunique())
 
-    per_name = frame.groupby("name").size().sort_values(ascending=False)
-    st.write("Ügyfelek név szerint")
+    per_name = frame.groupby("keresztnev").size().sort_values(ascending=False)
+    st.write("Ügyfelek keresztnév szerint")
     st.bar_chart(per_name)
 
     per_szulev = frame.groupby("szul").size().sort_index()

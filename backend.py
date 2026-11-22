@@ -14,13 +14,15 @@ class Ugyfel(Base):
     __tablename__ = "ugyfelek"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str]
+    vezeteknev: Mapped[str]
+    keresztnev: Mapped[str]
     email: Mapped[str]
     szul: Mapped[int]
 
 class UgyfelCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    name: str = Field(min_length=1, max_length=100)
+    vezeteknev: str = Field(min_length=1, max_length=100)
+    keresztnev: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=1, max_length=100)
     szul: int = Field(gt=1930, lt=time.localtime().tm_year-18)
 
@@ -38,10 +40,10 @@ async def lifespan(app: FastAPI):
     with Session(engine) as session, session.begin():
         if session.scalar(select(Ugyfel.id).limit(1)) is None:
             session.add_all([
-                Ugyfel(name="Anna", email="anna@example.com", szul=1985),
-                Ugyfel(name="Béla", email="bela@example.com", szul=1998),
-                Ugyfel(name="Csilla", email="csilla@example.com", szul=2001),
-                Ugyfel(name="Dániel", email="daniel@example.com", szul=2005),
+                Ugyfel(vezeteknev="Kovács", keresztnev="Anna", email="anna@example.com", szul=1985),
+                Ugyfel(vezeteknev="Szabó", keresztnev="Béla", email="bela@example.com", szul=1998),
+                Ugyfel(vezeteknev="Nagy", keresztnev="Csilla", email="csilla@example.com", szul=2001),
+                Ugyfel(vezeteknev="Tóth", keresztnev="Dániel", email="daniel@example.com", szul=2005),
             ])
     yield
     engine.dispose()
