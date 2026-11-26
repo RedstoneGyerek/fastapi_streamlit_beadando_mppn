@@ -1,0 +1,119 @@
+{
+  "updated_at": "2026-11-26T18:34:14.244810+00:00",
+  "ugyfelek": [
+    {
+      "id": 1,
+      "vezeteknev": "Kovács",
+      "keresztnev": "Anna",
+      "email": "anna@example.com",
+      "szul": 1985
+    },
+    {
+      "id": 2,
+      "vezeteknev": "Szabó",
+      "keresztnev": "Béla",
+      "email": "bela@example.com",
+      "szul": 1998
+    },
+    {
+      "id": 3,
+      "vezeteknev": "Nagy",
+      "keresztnev": "Csilla",
+      "email": "csilla@example.com",
+      "szul": 2001
+    },
+    {
+      "id": 4,
+      "vezeteknev": "Tóth",
+      "keresztnev": "Dániel",
+      "email": "daniel@example.com",
+      "szul": 2005
+    },
+    {
+      "id": 5,
+      "vezeteknev": "Kovács",
+      "keresztnev": "József",
+      "email": "asd@asd.asd",
+      "szul": 1976
+    },
+    {
+      "id": 6,
+      "vezeteknev": "Tóth",
+      "keresztnev": "József",
+      "email": "nigga@asd.asd",
+      "szul": 1999
+    },
+    {
+      "id": 7,
+      "vezeteknev": "Tóth",
+      "keresztnev": "Józsefné",
+      "email": "nigga2@asd.asd",
+      "szul": 1996
+    },
+    {
+      "id": 8,
+      "vezeteknev": "Fazekas",
+      "keresztnev": "Béla",
+      "email": "asdasdads@gorjed.elo",
+      "szul": 1978
+    }
+  ],
+  "recent": [
+    {
+      "id": 1,
+      "vezeteknev": "Kovács",
+      "keresztnev": "Anna",
+      "email": "anna@example.com",
+      "szul": 1985
+    },
+    {
+      "id": 2,
+      "vezeteknev": "Szabó",
+      "keresztnev": "Béla",
+      "email": "bela@example.com",
+      "szul": 1998
+    },
+    {
+      "id": 3,
+      "vezeteknev": "Nagy",
+      "keresztnev": "Csilla",
+      "email": "csilla@example.com",
+      "szul": 2001
+    },
+    {
+      "id": 4,
+      "vezeteknev": "Tóth",
+      "keresztnev": "Dániel",
+      "email": "daniel@example.com",
+      "szul": 2005
+    },
+    {
+      "id": 5,
+      "vezeteknev": "Kovács",
+      "keresztnev": "József",
+      "email": "asd@asd.asd",
+      "szul": 1976
+    },
+    {
+      "id": 6,
+      "vezeteknev": "Tóth",
+      "keresztnev": "József",
+      "email": "nigga@asd.asd",
+      "szul": 1999
+    },
+    {
+      "id": 7,
+      "vezeteknev": "Tóth",
+      "keresztnev": "Józsefné",
+      "email": "nigga2@asd.asd",
+      "szul": 1996
+    },
+    {
+      "id": 8,
+      "vezeteknev": "Fazekas",
+      "keresztnev": "Béla",
+      "email": "asdasdads@gorjed.elo",
+      "szul": 1978
+    }
+  ]
+}

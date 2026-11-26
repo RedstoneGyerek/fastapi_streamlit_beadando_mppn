@@ -46,7 +46,7 @@ async def fetch_ugyfelek(client: httpx.AsyncClient, szul: int) -> list[dict]:
 
 async def collect_data() -> dict:
     async with httpx.AsyncClient(base_url=API_URL, timeout=5) as client:
-        results = await asyncio.gather(fetch_ugyfelek(client, 1900), fetch_ugyfelek(client, 1960), return_exceptions=True)
+        results = await asyncio.gather(fetch_ugyfelek(client, 1930), fetch_ugyfelek(client, 1960), return_exceptions=True)
 
     for label, result in zip(("ugyfelek", "recent"), results):
         if isinstance(result, Exception):
