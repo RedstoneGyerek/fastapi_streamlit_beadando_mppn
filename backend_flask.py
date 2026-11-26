@@ -12,10 +12,12 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from werkzeug.security import check_password_hash, generate_password_hash
 
 
+# sqlalchemy base model létrehozása
 class Base(DeclarativeBase):
     pass
 
 
+# ügyfél model létrehozása a base model leszármazottjaként
 class Ugyfel(Base):
     __tablename__ = "ugyfelek"
 
@@ -26,6 +28,7 @@ class Ugyfel(Base):
     szul: Mapped[int]
 
 
+# felhasználói modell -||-
 class Felhasznalo(Base):
     __tablename__ = "felhasznalok"
 
@@ -34,21 +37,25 @@ class Felhasznalo(Base):
     password_hash: Mapped[str]
 
 
+# ab url beállítása
 DB_PATH = Path(__file__).with_name("ugyfelek.db")
 DEFAULT_DATABASE_URL = os.environ.get(
     "DATABASE_URL", f"sqlite+pysqlite:///{DB_PATH}"
 )
 
 
+# error jsonify
 def _error(detail: str, status_code: int):
     return jsonify({"detail": detail}), status_code
 
 
+# json object lekérése a requestből
 def _json_object() -> dict[str, Any] | None:
     payload = request.get_json(silent=True)
     return payload if isinstance(payload, dict) else None
 
 
+# új ügyfél validálása
 def _validate_customer(
     payload: dict[str, Any],
 ) -> tuple[dict[str, Any] | None, str | None]:
@@ -80,6 +87,7 @@ def _validate_customer(
     return result, None
 
 
+# linkek létrehozása a HATEOAS-hoz
 def _link(href: str, method: str | None = None) -> dict[str, str]:
     link = {"href": href}
     if method:
@@ -87,6 +95,7 @@ def _link(href: str, method: str | None = None) -> dict[str, str]:
     return link
 
 
+# ügyfél dictionary-vé alakítása a HATEOAS-hoz
 def _customer_dict(customer: Ugyfel) -> dict[str, Any]:
     return {
         "id": customer.id,
@@ -103,6 +112,7 @@ def _customer_dict(customer: Ugyfel) -> dict[str, Any]:
     }
 
 
+# felhasználó -||-
 def _user_dict(user_id: int, username: str) -> dict[str, Any]:
     return {
         "id": user_id,
@@ -114,6 +124,7 @@ def _user_dict(user_id: int, username: str) -> dict[str, Any]:
     }
 
 
+# session -||-
 def _session_dict(user_id: int, username: str) -> dict[str, Any]:
     return {
         "id": "current",
@@ -126,6 +137,7 @@ def _session_dict(user_id: int, username: str) -> dict[str, Any]:
     }
 
 
+# session ellenőrzése
 def _login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(view)
     def wrapped(*args: Any, **kwargs: Any):
@@ -136,22 +148,27 @@ def _login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
+# flask app létrehozása
 def create_app(
     database_url: str = DEFAULT_DATABASE_URL, secret_key: str | None = None
 ) -> Flask:
     app = Flask(__name__)
+
+    # session cuccok
     app.secret_key = (
         secret_key or os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
     )
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
+    # ab csatlakoztatása
     connect_args = (
         {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     )
     engine = create_engine(database_url, connect_args=connect_args)
     app.config["DATABASE_ENGINE"] = engine
 
+    # alapadatok
     Base.metadata.create_all(engine)
     with Session(engine) as db, db.begin():
         if db.scalar(select(Ugyfel.id).limit(1)) is None:
@@ -183,6 +200,8 @@ def create_app(
                     ),
                 ]
             )
+
+    # endpointok
 
     @app.get("/")
     def root():
