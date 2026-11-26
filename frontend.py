@@ -43,7 +43,12 @@ st.metric("Betöltött ügyfelek", len(ugyfelek))
 if not ugyfelek:
     st.info("Nincs találat a szűrésre.")
 else:
-    frame = pd.DataFrame(ugyfelek)
+    frame = pd.DataFrame(
+        [
+            {key: value for key, value in customer.items() if key != "_links"}
+            for customer in ugyfelek
+        ]
+    )
     st.dataframe(frame, hide_index=True)
     st.metric("Ügyfelek", frame["keresztnev"].nunique())
 

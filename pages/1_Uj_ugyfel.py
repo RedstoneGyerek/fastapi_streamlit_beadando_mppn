@@ -3,9 +3,18 @@ import time
 import requests
 import streamlit as st
 
-from frontend_common import API_URL, create_ugyfel, error_message, load_ugyfelek
+from frontend_common import (
+    API_URL,
+    create_ugyfel,
+    error_message,
+    load_ugyfelek,
+    require_login,
+)
 
 st.title("Új ügyfél")
+
+if not require_login():
+    st.stop()
 
 with st.form("new_ugyfel"):
     vezeteknev = st.text_input("Vezetéknév")

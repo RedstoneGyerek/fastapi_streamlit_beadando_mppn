@@ -7,10 +7,14 @@ from frontend_common import (
     API_URL,
     error_message,
     load_ugyfelek,
+    require_login,
     update_ugyfel,
 )
 
 st.title("Ügyfél szerkesztése")
+
+if not require_login():
+    st.stop()
 
 try:
     ugyfelek = load_ugyfelek(API_URL, "", 1930, 100)
@@ -68,7 +72,7 @@ if submitted:
         try:
             update_ugyfel(
                 API_URL,
-                customer["id"],
+                customer,
                 {
                     "vezeteknev": vezeteknev.strip(),
                     "keresztnev": keresztnev.strip(),

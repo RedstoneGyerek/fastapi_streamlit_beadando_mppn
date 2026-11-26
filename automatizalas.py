@@ -8,20 +8,41 @@ from pathlib import Path
 import httpx
 from apscheduler.schedulers.blocking import BlockingScheduler
 
-API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000").strip().rstrip("/")
+API_URL = os.environ.get("API_URL", "http://127.0.0.1:8001").strip().rstrip("/")
 SNAPSHOT = Path(__file__).with_name("snapshot.json")
 logger = logging.getLogger(__name__)
 
 async def fetch_ugyfelek(client: httpx.AsyncClient, szul: int) -> list[dict]:
-    response = await client.get("/ugyfelek", params={"szul": szul, "limit": 100})
+    root_response = await client.get("/")
+    root_response.raise_for_status()
+    root = root_response.json()
+    if not isinstance(root, dict) or not isinstance(root.get("_links"), dict):
+        raise ValueError("A backend nem küldött HATEOAS-hivatkozásokat.")
+    customers_link = root["_links"].get("customers")
+    if not isinstance(customers_link, dict) or not isinstance(
+        customers_link.get("href"), str
+    ):
+        raise ValueError("A backend válaszából hiányzik az ügyféllista hivatkozása.")
+
+    response = await client.get(
+        customers_link["href"], params={"szul": szul, "limit": 100}
+    )
     response.raise_for_status()
     rows = response.json()
     if not isinstance(rows, list) or any(
-        not isinstance(row, dict) or not {"id", "name", "email", "szul"} <= row.keys()
+        not isinstance(row, dict)
+        or not {
+            "id",
+            "vezeteknev",
+            "keresztnev",
+            "email",
+            "szul",
+        } <= row.keys()
         for row in rows
     ):
         raise ValueError("A backend nem a várt ügyfél listát küldte.")
-    return rows
+    customer_fields = ("id", "vezeteknev", "keresztnev", "email", "szul")
+    return [{field: row[field] for field in customer_fields} for row in rows]
 
 async def collect_data() -> dict:
     async with httpx.AsyncClient(base_url=API_URL, timeout=5) as client:

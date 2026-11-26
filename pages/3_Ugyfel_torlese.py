@@ -1,9 +1,18 @@
 import requests
 import streamlit as st
 
-from frontend_common import API_URL, delete_ugyfel, error_message, load_ugyfelek
+from frontend_common import (
+    API_URL,
+    delete_ugyfel,
+    error_message,
+    load_ugyfelek,
+    require_login,
+)
 
 st.title("Ügyfél törlése")
+
+if not require_login():
+    st.stop()
 
 try:
     ugyfelek = load_ugyfelek(API_URL, "", 1930, 100)
@@ -37,7 +46,7 @@ if submitted:
         st.warning("A törléshez előbb erősítsd meg a műveletet.")
     else:
         try:
-            delete_ugyfel(API_URL, customer["id"])
+            delete_ugyfel(API_URL, customer)
         except (requests.RequestException, ValueError) as error:
             st.error(error_message(error))
         else:
