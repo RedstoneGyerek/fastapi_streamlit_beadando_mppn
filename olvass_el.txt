@@ -1,0 +1,7 @@
+indítás:
+ 1. backend: python backend_flask.py
+ 2. frontend: streamlit run frontend.py
+
+kapcsolódás:
+    felhasználói felület: localhost:8501
+    swagger document: localhost:8001/docs

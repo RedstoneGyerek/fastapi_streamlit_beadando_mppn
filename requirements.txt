@@ -1,0 +1,9 @@
+APScheduler
+Flask
+httpx
+pandas
+requests
+SQLAlchemy
+streamlit
+swagger-ui-py
+Werkzeug

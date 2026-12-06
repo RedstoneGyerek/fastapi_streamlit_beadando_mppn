@@ -9,6 +9,7 @@ from flask import Flask, current_app, jsonify, request, session
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from swagger_ui import api_doc
 from werkzeug.security import check_password_hash, generate_password_hash
 
 
@@ -400,6 +401,13 @@ def create_app(
                 return _error("Ügyfél nem található.", 404)
             db.delete(customer)
         return "", 204
+
+    api_doc(
+        app,
+        config_path=Path(__file__).with_name("openapi.yaml"),
+        url_prefix="/docs",
+        title="Ügyfél API dokumentáció",
+    )
 
     return app
 

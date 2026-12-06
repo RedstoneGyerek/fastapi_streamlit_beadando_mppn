@@ -1,0 +1,453 @@
+openapi: 3.0.3
+info:
+  title: Ügyfél API
+  description: >-
+    Ügyfelek és felhasználói munkamenetek kezelésére szolgáló REST API.
+    A védett műveletekhez előbb be kell jelentkezni a POST /sessions végponton.
+  version: 1.0.0
+servers:
+  - url: /
+    description: Az aktuális kiszolgáló
+tags:
+  - name: Általános
+  - name: Felhasználók
+  - name: Munkamenetek
+  - name: Ügyfelek
+paths:
+  /:
+    get:
+      tags: [Általános]
+      summary: API állapotának és elérhető hivatkozásainak lekérése
+      responses:
+        "200":
+          description: Az API állapota és HATEOAS hivatkozásai
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  storage:
+                    type: string
+                    example: SQLite
+                  _links:
+                    $ref: "#/components/schemas/Links"
+                required: [status, storage, _links]
+  /users:
+    post:
+      tags: [Felhasználók]
+      summary: Felhasználói fiók létrehozása
+      description: A felhasználónév kisbetűsítve kerül tárolásra.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: A fiók sikeresen létrejött
+          headers:
+            Location:
+              description: Az új felhasználó URL-je
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Hiányzó vagy érvénytelen mezők
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A felhasználónév már foglalt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /users/{user_id}:
+    get:
+      tags: [Felhasználók]
+      summary: Bejelentkezett felhasználó adatainak lekérése
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Felhasználói adatok
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Bejelentkezés szükséges
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: A felhasználó nem található
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /sessions:
+    post:
+      tags: [Munkamenetek]
+      summary: Bejelentkezés
+      description: Siker esetén a válasz HTTP-only session cookie-t állít be.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: Sikeres bejelentkezés
+          headers:
+            Location:
+              description: Az aktuális munkamenet URL-je
+              schema:
+                type: string
+            Set-Cookie:
+              description: A bejelentkezett munkamenet cookie-ja
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          description: Hiányzó vagy érvénytelen mezők
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Hibás felhasználónév vagy jelszó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /sessions/current:
+    get:
+      tags: [Munkamenetek]
+      summary: Aktuális bejelentkezett munkamenet lekérése
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Az aktuális munkamenet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "401":
+          description: Bejelentkezés szükséges
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Munkamenetek]
+      summary: Kijelentkezés és a munkamenet törlése
+      responses:
+        "204":
+          description: A munkamenet törölve
+  /ugyfelek:
+    get:
+      tags: [Ügyfelek]
+      summary: Ügyfelek listázása és szűrése
+      parameters:
+        - name: keresztnev
+          in: query
+          description: Keresztnév eleje szerinti, kis- és nagybetűérzékeny szűrés
+          schema:
+            type: string
+        - name: szul
+          in: query
+          description: >-
+            0 esetén nincs szűrés; egyébként az adott évben vagy később
+            született ügyfelek. A maximum az aktuális év mínusz 18.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          description: Visszaadott ügyfelek maximális száma
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        "200":
+          description: Ügyfelek listája
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Customer"
+        "400":
+          description: Érvénytelen szűrési paraméter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags: [Ügyfelek]
+      summary: Új ügyfél létrehozása
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerInput"
+      responses:
+        "201":
+          description: Az ügyfél sikeresen létrejött
+          headers:
+            Location:
+              description: Az új ügyfél URL-je
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "400":
+          description: Érvénytelen JSON objektum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Bejelentkezés szükséges
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Hiányzó vagy érvénytelen ügyféladat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ugyfelek/{customer_id}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      tags: [Ügyfelek]
+      summary: Ügyfél lekérése azonosító alapján
+      responses:
+        "200":
+          description: Az ügyfél adatai
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "404":
+          description: Az ügyfél nem található
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags: [Ügyfelek]
+      summary: Ügyfél adatainak teljes frissítése
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerInput"
+      responses:
+        "200":
+          description: A frissített ügyfél
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "400":
+          description: Érvénytelen JSON objektum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Bejelentkezés szükséges
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Az ügyfél nem található
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Hiányzó vagy érvénytelen ügyféladat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Ügyfelek]
+      summary: Ügyfél törlése
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Az ügyfél törölve
+        "401":
+          description: Bejelentkezés szükséges
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Az ügyfél nem található
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: A POST /sessions végpont által beállított Flask session cookie.
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: Felhasználó azonosítója
+      schema:
+        type: integer
+        minimum: 1
+    CustomerId:
+      name: customer_id
+      in: path
+      required: true
+      description: Ügyfél azonosítója
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: A hiba részletes leírása
+      required: [detail]
+    Links:
+      type: object
+      additionalProperties:
+        $ref: "#/components/schemas/Link"
+    Link:
+      type: object
+      properties:
+        href:
+          type: string
+        method:
+          type: string
+      required: [href]
+    Credentials:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 80
+          description: A regisztrációkor kisbetűsítve tárolódik.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          format: password
+      required: [username, password]
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        _links:
+          $ref: "#/components/schemas/Links"
+      required: [id, username, _links]
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          example: current
+        username:
+          type: string
+        _links:
+          $ref: "#/components/schemas/Links"
+      required: [id, username, _links]
+    CustomerInput:
+      type: object
+      additionalProperties: false
+      properties:
+        vezeteknev:
+          type: string
+          minLength: 1
+          maxLength: 100
+        keresztnev:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Kötelező szövegmező, legfeljebb 100 karakterrel.
+        szul:
+          type: integer
+          minimum: 1931
+          description: >-
+            Születési év; 1930-nál nagyobbnak és a beküldés időpontjában
+            a 18 éves korhatárnál kisebbnek kell lennie.
+      required: [vezeteknev, keresztnev, email, szul]
+    Customer:
+      type: object
+      properties:
+        id:
+          type: integer
+        vezeteknev:
+          type: string
+          minLength: 1
+          maxLength: 100
+        keresztnev:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          minLength: 1
+          maxLength: 100
+        szul:
+          type: integer
+        _links:
+          $ref: "#/components/schemas/Links"
+      required: [id, vezeteknev, keresztnev, email, szul, _links]
