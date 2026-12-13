@@ -5,6 +5,7 @@ from frontend_common import (
     API_URL,
     delete_ugyfel,
     error_message,
+    load_duplicate_emails,
     load_ugyfelek,
     require_login,
 )
@@ -51,6 +52,7 @@ if submitted:
             st.error(error_message(error))
         else:
             load_ugyfelek.clear()
+            load_duplicate_emails.clear()
             st.success(
                 f"Törölve: {customer['vezeteknev']} {customer['keresztnev']} "
                 f"(azonosító: {customer['id']})."

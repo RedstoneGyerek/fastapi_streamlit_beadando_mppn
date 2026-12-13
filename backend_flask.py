@@ -1,21 +1,83 @@
+import logging
 import os
 import secrets
 import time
 from functools import wraps
 from pathlib import Path
+from threading import Lock
 from typing import Any, Callable
 
+from dotenv import load_dotenv
 from flask import Flask, current_app, jsonify, request, session
-from sqlalchemy import create_engine, select
-from sqlalchemy.exc import IntegrityError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from swagger_ui import api_doc
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from feldolgozas import find_duplicate_emails
+
+load_dotenv()
+logger = logging.getLogger(__name__)
 
 # sqlalchemy base model létrehozása
 class Base(DeclarativeBase):
     pass
+
+
+class CustomerInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    vezeteknev: str = Field(min_length=1, max_length=100)
+    keresztnev: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=1, max_length=100)
+    szul: int = Field(gt=1930, lt=time.localtime().tm_year - 18)
+
+
+class CredentialsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    username: str
+    password: str
+
+
+class LinkResponse(BaseModel):
+    href: str
+    method: str | None = None
+
+
+class CustomerResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    vezeteknev: str
+    keresztnev: str
+    email: str
+    szul: int
+    links: dict[str, LinkResponse] = Field(alias="_links")
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    username: str
+    links: dict[str, LinkResponse] = Field(alias="_links")
+
+
+class SessionResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    username: str
+    links: dict[str, LinkResponse] = Field(alias="_links")
+
+
+class DuplicateEmailResponse(BaseModel):
+    email: str
+    count: int
+    customer_ids: list[int]
 
 
 # ügyfél model létrehozása a base model leszármazottjaként
@@ -40,9 +102,7 @@ class Felhasznalo(Base):
 
 # ab url beállítása
 DB_PATH = Path(__file__).with_name("ugyfelek.db")
-DEFAULT_DATABASE_URL = os.environ.get(
-    "DATABASE_URL", f"sqlite+pysqlite:///{DB_PATH}"
-)
+DEFAULT_DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite+pysqlite:///{DB_PATH}")
 
 
 # error jsonify
@@ -64,28 +124,13 @@ def _validate_customer(
     if set(payload) != required:
         return None, "A vezeteknev, keresztnev, email és szul mezők kötelezők."
 
-    result: dict[str, Any] = {}
-    for field in ("vezeteknev", "keresztnev", "email"):
-        value = payload[field]
-        if not isinstance(value, str):
-            return None, f"A(z) {field} mezőnek szövegnek kell lennie."
-        value = value.strip()
-        if not value or len(value) > 100:
-            return None, f"A(z) {field} mező hossza 1 és 100 karakter között legyen."
-        result[field] = value
-
-    birth_year = payload["szul"]
-    if (
-        type(birth_year) is not int
-        or birth_year <= 1930
-        or birth_year >= time.localtime().tm_year - 18
-    ):
-        return (
-            None,
-            "A szul mezőnek 1930-nál nagyobb és a 18 éves korhatárnál kisebb évnek kell lennie.",
-        )
-    result["szul"] = birth_year
-    return result, None
+    try:
+        customer = CustomerInput.model_validate(payload)
+    except ValidationError as error:
+        issue = error.errors()[0]
+        field = str(issue["loc"][0])
+        return None, f"A(z) {field} mező érvénytelen: {issue['msg']}"
+    return customer.model_dump(), None
 
 
 # linkek létrehozása a HATEOAS-hoz
@@ -98,44 +143,47 @@ def _link(href: str, method: str | None = None) -> dict[str, str]:
 
 # ügyfél dictionary-vé alakítása a HATEOAS-hoz
 def _customer_dict(customer: Ugyfel) -> dict[str, Any]:
-    return {
-        "id": customer.id,
-        "vezeteknev": customer.vezeteknev,
-        "keresztnev": customer.keresztnev,
-        "email": customer.email,
-        "szul": customer.szul,
-        "_links": {
+    result = CustomerResponse(
+        id=customer.id,
+        vezeteknev=customer.vezeteknev,
+        keresztnev=customer.keresztnev,
+        email=customer.email,
+        szul=customer.szul,
+        _links={
             "self": _link(f"/ugyfelek/{customer.id}"),
             "collection": _link("/ugyfelek"),
             "update": _link(f"/ugyfelek/{customer.id}", "PUT"),
             "delete": _link(f"/ugyfelek/{customer.id}", "DELETE"),
         },
-    }
+    )
+    return result.model_dump(by_alias=True, exclude_none=True)
 
 
 # felhasználó -||-
 def _user_dict(user_id: int, username: str) -> dict[str, Any]:
-    return {
-        "id": user_id,
-        "username": username,
-        "_links": {
+    result = UserResponse(
+        id=user_id,
+        username=username,
+        _links={
             "self": _link(f"/users/{user_id}"),
             "sessions": _link("/sessions", "POST"),
         },
-    }
+    )
+    return result.model_dump(by_alias=True, exclude_none=True)
 
 
 # session -||-
 def _session_dict(user_id: int, username: str) -> dict[str, Any]:
-    return {
-        "id": "current",
-        "username": username,
-        "_links": {
+    result = SessionResponse(
+        id="current",
+        username=username,
+        _links={
             "self": _link("/sessions/current"),
             "user": _link(f"/users/{user_id}"),
             "logout": _link("/sessions/current", "DELETE"),
         },
-    }
+    )
+    return result.model_dump(by_alias=True, exclude_none=True)
 
 
 # session ellenőrzése
@@ -157,50 +205,79 @@ def create_app(
 
     # session cuccok
     app.secret_key = (
-        secret_key or os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+        secret_key
+        or os.environ.get("SESSION_SECRET_KEY")
+        or os.environ.get("FLASK_SECRET_KEY")
+        or secrets.token_hex(32)
     )
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_SECURE"] = (
+        os.environ.get("SESSION_COOKIE_SECURE", "false").casefold() == "true"
+    )
 
     # ab csatlakoztatása
     connect_args = (
         {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     )
-    engine = create_engine(database_url, connect_args=connect_args)
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif database_url.startswith("postgresql://"):
+        database_url = database_url.replace(
+            "postgresql://", "postgresql+psycopg://", 1
+        )
+    engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=True)
     app.config["DATABASE_ENGINE"] = engine
+    app.config["DATABASE_INITIALIZED"] = False
+    database_init_lock = Lock()
 
-    # alapadatok
-    Base.metadata.create_all(engine)
-    with Session(engine) as db, db.begin():
-        if db.scalar(select(Ugyfel.id).limit(1)) is None:
-            db.add_all(
-                [
-                    Ugyfel(
-                        vezeteknev="Kovács",
-                        keresztnev="Anna",
-                        email="anna@example.com",
-                        szul=1985,
-                    ),
-                    Ugyfel(
-                        vezeteknev="Szabó",
-                        keresztnev="Béla",
-                        email="bela@example.com",
-                        szul=1998,
-                    ),
-                    Ugyfel(
-                        vezeteknev="Nagy",
-                        keresztnev="Csilla",
-                        email="csilla@example.com",
-                        szul=2001,
-                    ),
-                    Ugyfel(
-                        vezeteknev="Tóth",
-                        keresztnev="Dániel",
-                        email="daniel@example.com",
-                        szul=2005,
-                    ),
-                ]
-            )
+    @app.before_request
+    def initialize_database() -> None:
+        if app.config["DATABASE_INITIALIZED"]:
+            return
+        with database_init_lock:
+            if app.config["DATABASE_INITIALIZED"]:
+                return
+            Base.metadata.create_all(engine)
+            with Session(engine) as db, db.begin():
+                if db.scalar(select(Ugyfel.id).limit(1)) is None:
+                    db.add_all(
+                        [
+                            Ugyfel(
+                                vezeteknev="Kovács",
+                                keresztnev="Anna",
+                                email="anna@example.com",
+                                szul=1985,
+                            ),
+                            Ugyfel(
+                                vezeteknev="Szabó",
+                                keresztnev="Béla",
+                                email="bela@example.com",
+                                szul=1998,
+                            ),
+                            Ugyfel(
+                                vezeteknev="Nagy",
+                                keresztnev="Csilla",
+                                email="csilla@example.com",
+                                szul=2001,
+                            ),
+                            Ugyfel(
+                                vezeteknev="Tóth",
+                                keresztnev="Dániel",
+                                email="daniel@example.com",
+                                szul=2005,
+                            ),
+                        ]
+                    )
+            app.config["DATABASE_INITIALIZED"] = True
+
+    @app.errorhandler(SQLAlchemyError)
+    def handle_database_error(_exception: SQLAlchemyError):
+        logger.error(
+            "Adatbázis-művelet sikertelen (%s).",
+            type(_exception).__name__,
+        )
+        return _error("Az adatbázis-művelet átmenetileg nem sikerült.", 503)
 
     # endpointok
 
@@ -209,6 +286,8 @@ def create_app(
         links = {
             "self": _link("/"),
             "customers": _link("/ugyfelek"),
+            "duplicate-emails": _link("/ugyfelek/duplikatumok"),
+            "health": _link("/health"),
             "users": _link("/users", "POST"),
             "sessions": _link("/sessions", "POST"),
         }
@@ -217,18 +296,31 @@ def create_app(
             links["current-session"] = _link("/sessions/current")
             links["logout"] = _link("/sessions/current", "DELETE")
             links["current-user"] = _link(f"/users/{user_id}")
-        return jsonify({"status": "ok", "storage": "SQLite", "_links": links})
+        return jsonify(
+            {
+                "status": "ok",
+                "storage": engine.dialect.name,
+                "_links": links,
+            }
+        )
+
+    @app.get("/health")
+    def health():
+        with Session(engine) as db:
+            db.execute(text("SELECT 1"))
+        return jsonify({"status": "ok", "database": engine.dialect.name})
 
     @app.post("/users")
     def create_user():
         payload = _json_object()
-        if payload is None or set(payload) != {"username", "password"}:
+        if payload is None:
             return _error("A username és password mezők kötelezők.", 400)
-
-        username = payload["username"]
-        password = payload["password"]
-        if not isinstance(username, str) or not isinstance(password, str):
-            return _error("A username és password mezők szövegek legyenek.", 400)
+        try:
+            credentials = CredentialsInput.model_validate(payload)
+        except ValidationError:
+            return _error("A username és password mezők kötelező szövegek.", 400)
+        username = credentials.username
+        password = credentials.password
         username = username.strip().casefold()
         if not 3 <= len(username) <= 80:
             return _error("A felhasználónév hossza 3 és 80 karakter között legyen.", 400)
@@ -248,6 +340,7 @@ def create_app(
         except IntegrityError:
             return _error("Ez a felhasználónév már foglalt.", 409)
 
+        logger.info("Felhasználói fiók létrejött: id=%s", user_id)
         response = jsonify(_user_dict(user_id, username))
         response.status_code = 201
         response.headers["Location"] = f"/users/{user_id}"
@@ -270,13 +363,14 @@ def create_app(
     @app.post("/sessions")
     def create_session():
         payload = _json_object()
-        if payload is None or set(payload) != {"username", "password"}:
+        if payload is None:
             return _error("A username és password mezők kötelezők.", 400)
-
-        username = payload["username"]
-        password = payload["password"]
-        if not isinstance(username, str) or not isinstance(password, str):
-            return _error("A username és password mezők szövegek legyenek.", 400)
+        try:
+            credentials = CredentialsInput.model_validate(payload)
+        except ValidationError:
+            return _error("A username és password mezők kötelező szövegek.", 400)
+        username = credentials.username
+        password = credentials.password
 
         engine = current_app.config["DATABASE_ENGINE"]
         with Session(engine) as db:
@@ -293,6 +387,7 @@ def create_app(
         session.clear()
         session["user_id"] = user_id
         session["username"] = normalized_username
+        logger.info("Sikeres bejelentkezés: user_id=%s", user_id)
         response = jsonify(_session_dict(user_id, normalized_username))
         response.status_code = 201
         response.headers["Location"] = "/sessions/current"
@@ -338,6 +433,21 @@ def create_app(
             customers = db.scalars(statement)
             return jsonify([_customer_dict(customer) for customer in customers])
 
+    @app.get("/ugyfelek/duplikatumok")
+    def get_duplicate_emails():
+        with Session(engine) as db:
+            customers = db.scalars(select(Ugyfel).order_by(Ugyfel.id))
+            groups = find_duplicate_emails(
+                {"id": customer.id, "email": customer.email}
+                for customer in customers
+            )
+        return jsonify(
+            [
+                DuplicateEmailResponse.model_validate(group).model_dump()
+                for group in groups
+            ]
+        )
+
     @app.get("/ugyfelek/<int:customer_id>")
     def get_ugyfel(customer_id: int):
         engine = current_app.config["DATABASE_ENGINE"]
@@ -368,6 +478,7 @@ def create_app(
         response = jsonify(result)
         response.status_code = 201
         response.headers["Location"] = f"/ugyfelek/{customer_id}"
+        logger.info("Ügyfél létrejött: id=%s", customer_id)
         return response
 
     @app.put("/ugyfelek/<int:customer_id>")
@@ -389,6 +500,7 @@ def create_app(
                 setattr(customer, field, value)
             db.flush()
             result = _customer_dict(customer)
+        logger.info("Ügyfél módosult: id=%s", customer_id)
         return jsonify(result)
 
     @app.delete("/ugyfelek/<int:customer_id>")
@@ -400,6 +512,7 @@ def create_app(
             if customer is None:
                 return _error("Ügyfél nem található.", 404)
             db.delete(customer)
+        logger.info("Ügyfél törölve: id=%s", customer_id)
         return "", 204
 
     api_doc(
@@ -416,4 +529,11 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=8001)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    app.run(
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8001")),
+    )

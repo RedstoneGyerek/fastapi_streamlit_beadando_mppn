@@ -364,3 +364,11 @@ FodyWeavers.xsd
 
 # venv
 .venv/
+
+# Python project files and local configuration
+.pytest_cache/
+.env
+.env.*
+!.env.example
+secrets.toml
+.streamlit/secrets.toml

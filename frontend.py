@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import httpx
 import pandas as pd
@@ -6,7 +5,13 @@ import requests
 import streamlit as st
 import time
 
-from frontend_common import API_URL, error_message, load_ugyfelek
+from automatizalas import load_snapshot
+from frontend_common import (
+    API_URL,
+    error_message,
+    load_duplicate_emails,
+    load_ugyfelek,
+)
 
 SNAPSHOT = Path(__file__).with_name("snapshot.json")
 
@@ -20,7 +25,7 @@ st.session_state.setdefault("created_count", 0)
 
 if st.button("Kapcsolat ellenőrzése", key="health"):
     try:
-        response = get_client(API_URL).get("/")
+        response = get_client(API_URL).get("/health")
         response.raise_for_status()
         st.write(response.json())
     except (httpx.HTTPError, ValueError) as error:
@@ -62,10 +67,25 @@ else:
     st.write("Ügyfelek születési évenként")
     st.line_chart(per_szulev)
 
+st.subheader("Lehetséges duplikált ügyfelek")
+st.caption(
+    "A szabály a szóközök eltávolítása és a kis-/nagybetűk egységesítése után "
+    "azonos email-címeket csoportosít."
+)
+try:
+    duplicate_groups = load_duplicate_emails(API_URL)
+except (requests.RequestException, ValueError) as error:
+    st.error(error_message(error))
+else:
+    if duplicate_groups:
+        st.dataframe(pd.DataFrame(duplicate_groups), hide_index=True)
+    else:
+        st.info("Nem találtunk azonos email-című ügyfeleket.")
+
 with st.expander("Legutóbbi mentés"):
     if SNAPSHOT.exists():
         try:
-            snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+            snapshot = load_snapshot(SNAPSHOT)
             st.write("Mentés ideje (UTC):", snapshot["updated_at"])
             st.dataframe(snapshot["recent"], hide_index=True)
         except (OSError, ValueError, KeyError, TypeError) as error:

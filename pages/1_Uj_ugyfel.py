@@ -7,6 +7,7 @@ from frontend_common import (
     API_URL,
     create_ugyfel,
     error_message,
+    load_duplicate_emails,
     load_ugyfelek,
     require_login,
 )
@@ -49,6 +50,7 @@ if submitted:
                 st.session_state.get("created_count", 0) + 1
             )
             load_ugyfelek.clear()
+            load_duplicate_emails.clear()
             st.success(f"Az ügyfél létrehozva. Azonosító: {saved['id']}")
 
 st.write(

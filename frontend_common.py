@@ -1,9 +1,11 @@
 import os
 from urllib.parse import urljoin
 
+from dotenv import load_dotenv
 import requests
 import streamlit as st
 
+load_dotenv()
 API_URL = os.environ.get("API_URL", "http://127.0.0.1:8001").strip().rstrip("/")
 
 
@@ -83,6 +85,24 @@ def load_ugyfelek(
     ):
         raise ValueError("A backend nem a várt ügyfél listát küldte.")
     return rows
+
+
+@st.cache_data(ttl=30, max_entries=20, show_spinner=False)
+def load_duplicate_emails(base_url: str) -> list[dict]:
+    root_links = _root_links(base_url)
+    duplicates_url = _resolve_link(base_url, root_links, "duplicate-emails")
+    response = requests.get(duplicates_url, timeout=(3, 5))
+    response.raise_for_status()
+    groups = response.json()
+    if not isinstance(groups, list) or any(
+        not isinstance(group, dict)
+        or not isinstance(group.get("email"), str)
+        or not isinstance(group.get("count"), int)
+        or not isinstance(group.get("customer_ids"), list)
+        for group in groups
+    ):
+        raise ValueError("A backend nem a várt duplikált email-listát küldte.")
+    return groups
 
 
 def create_ugyfel(base_url: str, payload: dict) -> dict:

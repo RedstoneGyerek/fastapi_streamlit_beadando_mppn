@@ -6,6 +6,7 @@ import streamlit as st
 from frontend_common import (
     API_URL,
     error_message,
+    load_duplicate_emails,
     load_ugyfelek,
     require_login,
     update_ugyfel,
@@ -84,4 +85,5 @@ if submitted:
             st.error(error_message(error))
         else:
             load_ugyfelek.clear()
+            load_duplicate_emails.clear()
             st.success("Az ügyfél adatai sikeresen módosultak.")

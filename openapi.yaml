@@ -35,6 +35,31 @@ paths:
                   _links:
                     $ref: "#/components/schemas/Links"
                 required: [status, storage, _links]
+  /health:
+    get:
+      tags: [Általános]
+      summary: Backend és adatbázis-kapcsolat ellenőrzése
+      responses:
+        "200":
+          description: A backend és az adatbázis elérhető
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  database:
+                    type: string
+                    example: sqlite
+                required: [status, database]
+        "503":
+          description: Az adatbázis átmenetileg nem érhető el
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /users:
     post:
       tags: [Felhasználók]
@@ -244,6 +269,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /ugyfelek/duplikatumok:
+    get:
+      tags: [Ügyfelek]
+      summary: Az egyező email-című ügyfélcsoportok felismerése
+      description: >-
+        A szabály szóközlevágás és kisbetűsítés után csoportosítja az email-címeket;
+        csak legalább két különböző ügyfél azonosítóját tartalmazó csoportot ad vissza.
+      responses:
+        "200":
+          description: A duplikált email-csoportok listája
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DuplicateEmailGroup"
   /ugyfelek/{customer_id}:
     parameters:
       - $ref: "#/components/parameters/CustomerId"
@@ -451,3 +492,17 @@ components:
         _links:
           $ref: "#/components/schemas/Links"
       required: [id, vezeteknev, keresztnev, email, szul, _links]
+    DuplicateEmailGroup:
+      type: object
+      properties:
+        email:
+          type: string
+          description: A normalizált email-cím
+        count:
+          type: integer
+          minimum: 2
+        customer_ids:
+          type: array
+          items:
+            type: integer
+      required: [email, count, customer_ids]

@@ -1,7 +1,12 @@
-indítás:
- 1. backend: python backend_flask.py
- 2. frontend: streamlit run frontend.py
+A projekt telepítését, konfigurációját, indítását, API-ját és a jelenlegi
+üzemeltetési korlátokat a README.md ismerteti.
 
-kapcsolódás:
-    felhasználói felület: localhost:8501
-    swagger document: localhost:8001/docs
+Gyors helyi indítás:
+  python -m venv .venv
+  .\.venv\Scripts\Activate.ps1
+  python -m pip install -r requirements.txt
+  Copy-Item .env.example .env
+  python start.py
+
+Teszt:
+  python -m pytest -q
