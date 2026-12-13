@@ -10,10 +10,94 @@ servers:
     description: Az aktuális kiszolgáló
 tags:
   - name: Általános
+  - name: Karbantartás
   - name: Felhasználók
   - name: Munkamenetek
   - name: Ügyfelek
 paths:
+  /maintenance/snapshot-lock:
+    post:
+      tags: [Karbantartás]
+      summary: Adatbázis-írások zárolása snapshot készítéséhez
+      description: >-
+        A vezérlőkulcs birtokában ideiglenesen megakadályozza az adatbázis-módosító
+        API-kéréseket. A visszakapott lock_id-t a snapshot mentése után a DELETE
+        kérésben kell elküldeni. A zár öt perc után automatikusan lejár.
+      security:
+        - snapshotControl: []
+      responses:
+        "200":
+          description: A snapshot zár aktív
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lock_id:
+                    type: string
+                  expires_in:
+                    type: integer
+                required: [lock_id, expires_in]
+        "409":
+          description: A zár nem szerezhető meg, mert egy írás vagy snapshot fut
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Érvénytelen vezérlőkulcs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Nincs beállítva snapshot vezérlőkulcs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Karbantartás]
+      summary: Snapshot zár feloldása
+      security:
+        - snapshotControl: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lock_id:
+                  type: string
+              required: [lock_id]
+      responses:
+        "204":
+          description: A zár feloldva
+        "400":
+          description: Hiányzó lock_id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Érvénytelen vezérlőkulcs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A zár nem található vagy lejárt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Nincs beállítva snapshot vezérlőkulcs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /:
     get:
       tags: [Általános]
@@ -368,6 +452,11 @@ paths:
                 $ref: "#/components/schemas/Error"
 components:
   securitySchemes:
+    snapshotControl:
+      type: apiKey
+      in: header
+      name: X-Snapshot-Control-Token
+      description: A SNAPSHOT_CONTROL_TOKEN környezeti változó értéke.
     sessionCookie:
       type: apiKey
       in: cookie

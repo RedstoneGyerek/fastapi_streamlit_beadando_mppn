@@ -1,6 +1,7 @@
 """Start the Flask API, Streamlit UI, and scheduled snapshot job."""
 
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -14,6 +15,8 @@ INTERVAL = os.environ.get("MAINTENANCE_INTERVAL_SECONDS", "3600")
 
 
 def main() -> int:
+    environment = os.environ.copy()
+    environment.setdefault("SNAPSHOT_CONTROL_TOKEN", secrets.token_urlsafe(32))
     commands = [
         [sys.executable, "backend_flask.py"],
         [sys.executable, "-m", "streamlit", "run", "frontend.py"],
@@ -28,7 +31,7 @@ def main() -> int:
     processes: list[subprocess.Popen[bytes]] = []
     try:
         for command in commands:
-            processes.append(subprocess.Popen(command, cwd=ROOT))
+            processes.append(subprocess.Popen(command, cwd=ROOT, env=environment))
         print(
             "Elindult a backend (http://127.0.0.1:8001), a Streamlit "
             "(http://localhost:8501) és az időzített adatellenőrzés."

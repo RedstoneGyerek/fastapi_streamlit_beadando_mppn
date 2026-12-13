@@ -21,6 +21,7 @@ SNAPSHOT = Path(__file__).with_name("snapshot.json")
 logger = logging.getLogger(__name__)
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 3
+SNAPSHOT_CONTROL_TOKEN = os.environ.get("SNAPSHOT_CONTROL_TOKEN", "")
 
 
 async def _get(
@@ -173,11 +174,34 @@ def load_snapshot(source: Path) -> dict[str, Any]:
 
 def refresh(output: Path = SNAPSHOT) -> bool:
     try:
-        data = asyncio.run(collect_data())
-        save_snapshot(data, output)
+        if not SNAPSHOT_CONTROL_TOKEN:
+            raise RuntimeError("A SNAPSHOT_CONTROL_TOKEN nincs beállítva.")
+        headers = {"X-Snapshot-Control-Token": SNAPSHOT_CONTROL_TOKEN}
+        with httpx.Client(base_url=API_URL, timeout=60) as client:
+            lock_response = client.post(
+                "/maintenance/snapshot-lock",
+                headers=headers,
+            )
+            lock_response.raise_for_status()
+            lock_data = lock_response.json()
+            lock_id = lock_data.get("lock_id") if isinstance(lock_data, dict) else None
+            if not isinstance(lock_id, str):
+                raise ValueError("A backend nem adott érvényes snapshot lock_id-t.")
+
+            try:
+                data = asyncio.run(collect_data())
+                save_snapshot(data, output)
+            finally:
+                unlock_response = client.request(
+                    "DELETE",
+                    "/maintenance/snapshot-lock",
+                    headers=headers,
+                    json={"lock_id": lock_id},
+                )
+                unlock_response.raise_for_status()
     except (httpx.HTTPError, ValueError, OSError, RuntimeError):
         logger.exception(
-            "Az adatfrissítés nem sikerült; a korábbi mentést nem cseréltük le."
+            "Az adatfrissítés nem fejeződött be; a mentés vagy a zár feloldása sikertelen lehet."
         )
         return False
     logger.info(

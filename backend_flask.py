@@ -4,7 +4,7 @@ import secrets
 import time
 from functools import wraps
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Timer
 from typing import Any, Callable
 
 from dotenv import load_dotenv
@@ -80,7 +80,6 @@ class DuplicateEmailResponse(BaseModel):
     customer_ids: list[int]
 
 
-# ügyfél model létrehozása a base model leszármazottjaként
 class Ugyfel(Base):
     __tablename__ = "ugyfelek"
 
@@ -91,7 +90,6 @@ class Ugyfel(Base):
     szul: Mapped[int]
 
 
-# felhasználói modell -||-
 class Felhasznalo(Base):
     __tablename__ = "felhasznalok"
 
@@ -197,6 +195,10 @@ def _login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
+SNAPSHOT_LOCK_TIMEOUT_SECONDS = 300
+SNAPSHOT_LOCK_ACQUIRE_TIMEOUT_SECONDS = 1
+
+
 # flask app létrehozása
 def create_app(
     database_url: str = DEFAULT_DATABASE_URL, secret_key: str | None = None
@@ -229,7 +231,49 @@ def create_app(
     engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=True)
     app.config["DATABASE_ENGINE"] = engine
     app.config["DATABASE_INITIALIZED"] = False
+    app.config["SNAPSHOT_CONTROL_TOKEN"] = os.environ.get(
+        "SNAPSHOT_CONTROL_TOKEN"
+    )
     database_init_lock = Lock()
+    database_write_lock = Lock()
+    snapshot_state_lock = Lock()
+    active_snapshot_lock_id: str | None = None
+    snapshot_lock_timer: Timer | None = None
+
+    def database_write_locked(view: Callable[..., Any]) -> Callable[..., Any]:
+        @wraps(view)
+        def wrapped(*args: Any, **kwargs: Any):
+            with database_write_lock:
+                return view(*args, **kwargs)
+
+        return wrapped
+
+    def release_snapshot_lock(lock_id: str) -> bool:
+        nonlocal active_snapshot_lock_id, snapshot_lock_timer
+        with snapshot_state_lock:
+            if active_snapshot_lock_id is None or not secrets.compare_digest(
+                active_snapshot_lock_id, lock_id
+            ):
+                return False
+            active_snapshot_lock_id = None
+            if snapshot_lock_timer is not None:
+                snapshot_lock_timer.cancel()
+                snapshot_lock_timer = None
+            database_write_lock.release()
+            return True
+
+    def expire_snapshot_lock(lock_id: str) -> None:
+        if release_snapshot_lock(lock_id):
+            logger.warning("A snapshot írási zárja lejárat miatt feloldódott.")
+
+    def snapshot_control_authorized() -> bool:
+        expected_token = app.config.get("SNAPSHOT_CONTROL_TOKEN")
+        supplied_token = request.headers.get("X-Snapshot-Control-Token", "")
+        return bool(
+            isinstance(expected_token, str)
+            and expected_token
+            and secrets.compare_digest(supplied_token, expected_token)
+        )
 
     @app.before_request
     def initialize_database() -> None:
@@ -279,6 +323,50 @@ def create_app(
         )
         return _error("Az adatbázis-művelet átmenetileg nem sikerült.", 503)
 
+    @app.post("/maintenance/snapshot-lock")
+    def begin_snapshot_lock():
+        if not app.config.get("SNAPSHOT_CONTROL_TOKEN"):
+            return _error("A snapshot vezérlőkulcs nincs beállítva.", 503)
+        if not snapshot_control_authorized():
+            return _error("Érvénytelen snapshot vezérlőkulcs.", 403)
+
+        if not database_write_lock.acquire(
+            timeout=SNAPSHOT_LOCK_ACQUIRE_TIMEOUT_SECONDS
+        ):
+            return _error("Az adatbázis éppen írás vagy snapshot alatt áll.", 409)
+        nonlocal active_snapshot_lock_id, snapshot_lock_timer
+        lock_id = secrets.token_urlsafe(32)
+        with snapshot_state_lock:
+            active_snapshot_lock_id = lock_id
+            snapshot_lock_timer = Timer(
+                SNAPSHOT_LOCK_TIMEOUT_SECONDS,
+                expire_snapshot_lock,
+                args=(lock_id,),
+            )
+            snapshot_lock_timer.daemon = True
+            snapshot_lock_timer.start()
+        return jsonify(
+            {
+                "lock_id": lock_id,
+                "expires_in": SNAPSHOT_LOCK_TIMEOUT_SECONDS,
+            }
+        )
+
+    @app.delete("/maintenance/snapshot-lock")
+    def end_snapshot_lock():
+        if not app.config.get("SNAPSHOT_CONTROL_TOKEN"):
+            return _error("A snapshot vezérlőkulcs nincs beállítva.", 503)
+        if not snapshot_control_authorized():
+            return _error("Érvénytelen snapshot vezérlőkulcs.", 403)
+
+        payload = _json_object()
+        lock_id = payload.get("lock_id") if payload is not None else None
+        if not isinstance(lock_id, str):
+            return _error("A lock_id mező kötelező.", 400)
+        if not release_snapshot_lock(lock_id):
+            return _error("A snapshot írási zár nem található vagy lejárt.", 409)
+        return "", 204
+
     # endpointok
 
     @app.get("/")
@@ -311,6 +399,7 @@ def create_app(
         return jsonify({"status": "ok", "database": engine.dialect.name})
 
     @app.post("/users")
+    @database_write_locked
     def create_user():
         payload = _json_object()
         if payload is None:
@@ -460,6 +549,7 @@ def create_app(
 
     @app.post("/ugyfelek")
     @_login_required
+    @database_write_locked
     def create_ugyfel():
         payload = _json_object()
         if payload is None:
@@ -483,6 +573,7 @@ def create_app(
 
     @app.put("/ugyfelek/<int:customer_id>")
     @_login_required
+    @database_write_locked
     def update_ugyfel(customer_id: int):
         payload = _json_object()
         if payload is None:
@@ -505,6 +596,7 @@ def create_app(
 
     @app.delete("/ugyfelek/<int:customer_id>")
     @_login_required
+    @database_write_locked
     def delete_ugyfel(customer_id: int):
         engine = current_app.config["DATABASE_ENGINE"]
         with Session(engine) as db, db.begin():

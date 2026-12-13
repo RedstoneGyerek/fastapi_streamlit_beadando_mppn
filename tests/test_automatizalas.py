@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 
+import automatizalas
 from automatizalas import collect_data, load_snapshot, save_snapshot
 
 
@@ -81,3 +82,48 @@ def test_save_snapshot_recovers_from_stale_temporary_file(tmp_path):
 
     assert load_snapshot(output) == expected
     assert not temporary.exists()
+
+
+def test_refresh_holds_snapshot_lock_until_file_is_saved(tmp_path, monkeypatch):
+    events = []
+    expected = {
+        "updated_at": "2026-01-01T00:00:00+00:00",
+        "ugyfelek": [],
+        "recent": [],
+    }
+
+    def handle_lock_request(request):
+        events.append(request.method)
+        assert request.headers["X-Snapshot-Control-Token"] == "test-token"
+        if request.method == "POST":
+            return httpx.Response(200, json={"lock_id": "test-lock"})
+        return httpx.Response(204)
+
+    original_client = httpx.Client
+    transport = httpx.MockTransport(handle_lock_request)
+    monkeypatch.setattr(
+        automatizalas.httpx,
+        "Client",
+        lambda *args, **kwargs: original_client(
+            *args,
+            transport=transport,
+            **kwargs,
+        ),
+    )
+    monkeypatch.setattr(automatizalas, "SNAPSHOT_CONTROL_TOKEN", "test-token")
+
+    async def collect():
+        events.append("collect")
+        return expected
+
+    def save(data, output):
+        events.append("save")
+        save_snapshot(data, output)
+
+    monkeypatch.setattr(automatizalas, "collect_data", collect)
+    monkeypatch.setattr(automatizalas, "save_snapshot", save)
+    output = tmp_path / "snapshot.json"
+
+    assert automatizalas.refresh(output)
+    assert events == ["POST", "collect", "save", "DELETE"]
+    assert load_snapshot(output) == expected
