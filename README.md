@@ -78,3 +78,6 @@ python -m pytest -q
 
 A `tests/` csomag rögzített, helyi tesztadatokat használ. Az integrációs teszt ideiglenes SQLite-adatbázison futtatja a Flask-kérést, valódi ORM-műveletet és visszaolvasást; nincs szüksége telepített adatbázisra vagy külső szolgáltatásra.
 Az automatizálási teszt HTTPX-válaszokat helyettesít, és lefedi az átmeneti szolgáltatói hibát, a hibás/hiányzó pillanatképet, illetve a félbemaradt ideiglenes fájl utáni újraírást. A `.github/workflows/tests.yml` push és pull request esetén ugyanezt a tesztparancsot futtatja.
+
+
+ait használtam egyes részekben :}
