@@ -621,14 +621,11 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    load_dotenv()
-    PORT = os.environ.get("PORT", "8001").strip().rstrip("/")
-
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     app.run(
         host=os.environ.get("HOST", "0.0.0.0"),
-        port=int(os.environ.get("PORT", PORT)),
+        port=int(os.environ.get("PORT", "8001")),
     )
