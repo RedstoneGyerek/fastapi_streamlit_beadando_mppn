@@ -7,6 +7,7 @@ import streamlit as st
 
 load_dotenv()
 API_URL = os.environ.get("API_URL", "http://127.0.0.1:8001").strip().rstrip("/")
+print("frontend elindult; API_URL:", API_URL)
 
 
 def get_api_session() -> requests.Session:
