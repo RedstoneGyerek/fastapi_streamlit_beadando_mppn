@@ -29,7 +29,7 @@ def _root_links(
     base_url: str, client: requests.Session | None = None
 ) -> dict:
     get = client.get if client is not None else requests.get
-    response = get(f"{base_url}/", timeout=(3, 5))
+    response = get(f"{base_url}/", timeout=30)
     response.raise_for_status()
     resource = response.json()
     if not isinstance(resource, dict) or not isinstance(
