@@ -18,7 +18,7 @@ def main() -> int:
     environment = os.environ.copy()
     environment.setdefault("SNAPSHOT_CONTROL_TOKEN", secrets.token_urlsafe(32))
     commands = [
-        [sys.executable, "backend_flask.py"],
+        [sys.executable, "backend_flask_render.py"],
         [
             sys.executable,
             "automatizalas.py",
@@ -31,7 +31,7 @@ def main() -> int:
     try:
         for command in commands:
             processes.append(subprocess.Popen(command, cwd=ROOT, env=environment))
-        print("(http://localhost:8501) és az időzített adatellenőrzés.")
+        print("Elindult a backend (74.220.51.0/24) és az időzített adatellenőrzés.")
         while all(process.poll() is None for process in processes):
             time.sleep(0.5)
         return next(
