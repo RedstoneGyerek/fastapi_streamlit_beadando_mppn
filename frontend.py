@@ -13,6 +13,8 @@ from frontend_common import (
     load_ugyfelek,
 )
 
+print("frontend.py átvette az API_URL-t:", API_URL)
+
 SNAPSHOT = Path(__file__).with_name("snapshot.json")
 
 @st.cache_resource
