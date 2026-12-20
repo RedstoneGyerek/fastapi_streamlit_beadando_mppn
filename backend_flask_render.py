@@ -626,6 +626,6 @@ if __name__ == "__main__":
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     app.run(
-        host=os.environ.get("HOST", "74.220.51.0/24"),
+        host=os.environ.get("HOST", "https://cyjzaf-mppn-beadando.onrender.com"),
         #port=int(os.environ.get("PORT", "8001")),
     )

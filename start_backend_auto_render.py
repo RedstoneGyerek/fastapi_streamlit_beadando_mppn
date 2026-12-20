@@ -31,7 +31,7 @@ def main() -> int:
     try:
         for command in commands:
             processes.append(subprocess.Popen(command, cwd=ROOT, env=environment))
-        print("Elindult a backend (74.220.51.0/24) és az időzített adatellenőrzés.")
+        print("Elindult a backend (https://cyjzaf-mppn-beadando.onrender.com) és az időzített adatellenőrzés.")
         while all(process.poll() is None for process in processes):
             time.sleep(0.5)
         return next(
