@@ -6,6 +6,27 @@ from flask import request
 from sqlalchemy.orm import Session
 
 from backend_flask import Ugyfel, create_app
+from backend_flask_render import create_app as create_render_app
+
+
+def test_root_advertises_customer_creation_link(tmp_path):
+    for name, app_factory in (
+        ("default", create_app),
+        ("render", create_render_app),
+    ):
+        database_url = f"sqlite+pysqlite:///{tmp_path / f'{name}.db'}"
+        app = app_factory(database_url=database_url, secret_key="test-secret")
+        app.config.update(TESTING=True)
+
+        with app.test_client() as client:
+            response = client.get("/")
+
+        assert response.status_code == 200
+        assert response.get_json()["_links"]["create-customer"] == {
+            "href": "/ugyfelek",
+            "method": "POST",
+        }
+        app.config["DATABASE_ENGINE"].dispose()
 
 
 def test_customer_creation_round_trips_through_test_database(tmp_path):

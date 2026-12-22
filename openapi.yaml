@@ -118,6 +118,9 @@ paths:
                     example: SQLite
                   _links:
                     $ref: "#/components/schemas/Links"
+                    description: >-
+                      HATEOAS hivatkozások, köztük a create-customer
+                      kapcsolat a POST /ugyfelek művelethez.
                 required: [status, storage, _links]
   /health:
     get:
