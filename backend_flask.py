@@ -374,6 +374,7 @@ def create_app(
         links = {
             "self": _link("/"),
             "customers": _link("/ugyfelek"),
+            "create-customer": _link("/ugyfelek", "POST"),
             "duplicate-emails": _link("/ugyfelek/duplikatumok"),
             "health": _link("/health"),
             "users": _link("/users", "POST"),
